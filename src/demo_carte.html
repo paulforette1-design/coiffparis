@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CoiffParis — Démo Carte</title>
+
+  <!-- Leaflet CSS (la bibliothèque de carte) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    /* ── Réinitialisation ── */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f4f4f4; }
+
+    /* ── Bandeau supérieur ── */
+    #topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 1000;
+      background: white;
+      border-bottom: 1px solid #e5e5e5;
+      padding: 12px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #topbar h1 { font-size: 18px; color: #1a1a2e; letter-spacing: -0.3px; }
+
+    /* Barre de recherche */
+    #searchbar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    #searchbar input {
+      flex: 1;
+      padding: 8px 12px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+    }
+    #searchbar input:focus { border-color: #378ADD; }
+    #locbtn {
+      padding: 8px 14px;
+      background: #EBF4FF;
+      color: #185FA5;
+      border: 1px solid #B5D4F4;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    #locbtn:hover { background: #D6EAFF; }
+
+    /* Filtres */
+    #filters { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .chip {
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1px solid #ddd;
+      background: white;
+      font-size: 13px;
+      color: #666;
+      cursor: pointer;
+      transition: all 0.15s;
+      user-select: none;
+    }
+    .chip:hover { border-color: #999; color: #333; }
+    .chip.actif { background: #1a1a2e; border-color: #1a1a2e; color: white; font-weight: 500; }
+
+    /* ── Carte ── */
+    #map {
+      position: fixed;
+      top: 130px; /* hauteur du topbar */
+      left: 0; right: 0; bottom: 0;
+    }
+
+    /* ── Panneau latéral ── */
+    #panel {
+      position: fixed;
+      top: 130px;
+      right: -360px; /* caché par défaut */
+      width: 340px;
+      bottom: 0;
+      background: white;
+      border-left: 1px solid #e5e5e5;
+      z-index: 900;
+      transition: right 0.3s ease;
+      overflow-y: auto;
+      padding: 20px;
+    }
+    #panel.ouvert { right: 0; }
+
+    #panel-fermer {
+      position: absolute;
+      top: 14px; right: 14px;
+      font-size: 20px;
+      cursor: pointer;
+      color: #999;
+      background: none;
+      border: none;
+    }
+    #panel-fermer:hover { color: #333; }
+
+    .panel-type {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 500;
+      margin-bottom: 10px;
+    }
+    .panel-type.barber  { background: #FCEBEB; color: #A32D2D; }
+    .panel-type.salon   { background: #E6F1FB; color: #185FA5; }
+    .panel-type.mixte   { background: #EAF3DE; color: #3B6D11; }
+
+    #panel h2 { font-size: 18px; color: #1a1a2e; margin-bottom: 4px; }
+
+    .panel-info {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 14px;
+      color: #555;
+      margin-top: 10px;
+    }
+    .panel-info .icone { font-size: 16px; margin-top: 1px; }
+
+    .panel-section { margin-top: 18px; border-top: 1px solid #f0f0f0; padding-top: 14px; }
+    .panel-section h3 { font-size: 13px; font-weight: 600; color: #888; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    .etoiles { color: #EF9F27; font-size: 16px; }
+    .etoiles span { color: #888; font-size: 13px; margin-left: 4px; }
+
+    #lien-maps {
+      display: block;
+      margin-top: 16px;
+      padding: 10px;
+      background: #F5F7FA;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 13px;
+      color: #185FA5;
+      text-align: center;
+      text-decoration: none;
+    }
+    #lien-maps:hover { background: #EBF4FF; }
+
+    /* ── Compteur ── */
+    #compteur {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      z-index: 800;
+      background: white;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      color: #555;
+    }
+    #compteur strong { color: #1a1a2e; }
+
+    /* ── Légende ── */
+    #legende {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 800;
+      background: white;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 8px 14px;
+      display: flex;
+      gap: 16px;
+      font-size: 12px;
+      color: #555;
+    }
+    .leg-item { display: flex; align-items: center; gap: 5px; }
+    .leg-dot { width: 10px; height: 10px; border-radius: 50%; }
+  </style>
+</head>
+<body>
+
+<!-- ── BANDEAU SUPÉRIEUR ── -->
+<div id="topbar">
+  <h1>✂️ CoiffParis</h1>
+
+  <div id="searchbar">
+    <input type="text" id="recherche" placeholder="Rechercher un quartier, une rue…" />
+    <button id="locbtn" onclick="meLocaliser()">📍 Me localiser</button>
+  </div>
+
+  <div id="filters">
+    <div class="chip actif" data-filtre="tous"     onclick="toggleFiltre(this)">Tous</div>
+    <div class="chip"       data-filtre="barber"   onclick="toggleFiltre(this)">✂️ Barbers</div>
+    <div class="chip"       data-filtre="salon"    onclick="toggleFiltre(this)">💆 Salons femmes</div>
+    <div class="chip"       data-filtre="mixte"    onclick="toggleFiltre(this)">👥 Mixte</div>
+    <div class="chip"       data-filtre="pas_cher" onclick="toggleFiltre(this)">€ Pas cher</div>
+    <div class="chip"       data-filtre="ouvert"   onclick="toggleFiltre(this)">🟢 Ouvert</div>
+  </div>
+</div>
+
+<!-- ── CARTE ── -->
+<div id="map"></div>
+
+<!-- ── PANNEAU LATÉRAL ── -->
+<div id="panel">
+  <button id="panel-fermer" onclick="fermerPanel()">✕</button>
+  <div id="panel-contenu"></div>
+</div>
+
+<!-- ── COMPTEUR ── -->
+<div id="compteur"><strong id="nb-coiffeurs">8</strong> coiffeurs affichés</div>
+
+<!-- ── LÉGENDE ── -->
+<div id="legende">
+  <div class="leg-item"><div class="leg-dot" style="background:#E24B4A"></div>Barber</div>
+  <div class="leg-item"><div class="leg-dot" style="background:#185FA5"></div>Salon femmes</div>
+  <div class="leg-item"><div class="leg-dot" style="background:#1D9E75"></div>Mixte</div>
+</div>
+
+<!-- ── LEAFLET JS ── -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+// ─────────────────────────────────────────
+// 1. DONNÉES DES COIFFEURS (exemple)
+//    En vrai, ces données viendront d'OpenStreetMap
+// ─────────────────────────────────────────
+const coiffeurs = [
+  {
+    id: 1, nom: "Barbershop Rex", type: "barber",
+    adresse: "42 Rue de la Roquette, 11e", prix: "€€",
+    note: 4.7, avis: 128, ouvert: true,
+    horaires: "Lun–Sam : 9h–19h",
+    lat: 48.8530, lng: 2.3740,
+    maps: "https://maps.google.com"
+  },
+  {
+    id: 2, nom: "Salon Éclat", type: "salon",
+    adresse: "18 Rue Montorgueil, 2e", prix: "€€€",
+    note: 4.9, avis: 203, ouvert: true,
+    horaires: "Mar–Sam : 10h–19h",
+    lat: 48.8635, lng: 2.3470,
+    maps: "https://maps.google.com"
+  },
+  {
+    id: 3, nom: "Coiff'Style", type: "mixte",
+    adresse: "7 Rue de Rivoli, 4e", prix: "€",
+    note: 4.2, avis: 67, ouvert: false,
+    horaires: "Lun–Sam : 9h–18h",
+    lat: 48.8556, lng: 2.3514,
+    maps: "https://maps.google.com"
+  },
+  {
+    id: 4, nom: "Le Barbier du Marais", type: "barber",
+    adresse: "3 Rue des Archives, 3e", prix: "€",
+    note: 4.5, avis: 89, ouvert: true,
+    horaires: "Lun–Sam : 10h–20h",
+    lat: 48.8588, lng: 2.3560,
+    maps: "https://maps.google.com"
+  },
+  {
+    id: 5, nom: "Studio Noir", type: "barber",
+    adresse: "61 Rue Oberkampf, 11e", prix: "€€",
+    note: 4.8, avis: 312, ouvert: true,
+    horaires: "Mar–Sam : 11h–20h",
+    lat: 48.8645, lng: 2.3800,
+    maps: "https://maps.google.com"
+  },
+  {
+    id: 6, nom: "Salon Belle & Forme", type: "salon",
+    adresse: "22 Rue du Faubourg Saint-Antoine, 12e", prix: "€€",
+    note: 4.3, avis: 44, ouvert: false,
+    horaires: "Lun–Sam : 9h–18h30",
+    lat: 48.8513, lng: 2.3720,
+    maps: "https://maps.google.com"
+  },
+  {
+    id: 7, nom: "Atelier Coiff", type: "mixte",
+    adresse: "14 Rue des Batignolles, 17e", prix: "€€",
+    note: 4.6, avis: 158, ouvert: true,
+    horaires: "Lun–Sam : 9h–19h",
+    lat: 48.8840, lng: 2.3210,
+    maps: "https://maps.google.com"
+  },
+  {
+    id: 8, nom: "Chez Mamadou", type: "barber",
+    adresse: "55 Bd de Belleville, 11e", prix: "€",
+    note: 4.4, avis: 76, ouvert: true,
+    horaires: "Lun–Sam : 10h–20h",
+    lat: 48.8672, lng: 2.3783,
+    maps: "https://maps.google.com"
+  },
+];
+
+// ─────────────────────────────────────────
+// 2. INITIALISATION DE LA CARTE
+//    Tuiles CartoDB Positron = style épuré, sans Google
+// ─────────────────────────────────────────
+const carte = L.map('map').setView([48.8566, 2.3522], 13);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© OpenStreetMap contributors © CartoDB',
+  maxZoom: 19
+}).addTo(carte);
+
+// ─────────────────────────────────────────
+// 3. CRÉATION DES MARQUEURS
+// ─────────────────────────────────────────
+const couleurs = { barber: '#E24B4A', salon: '#185FA5', mixte: '#1D9E75' };
+
+function creerIcone(type) {
+  const couleur = couleurs[type];
+  return L.divIcon({
+    className: '',
+    html: `<div style="
+      width:30px; height:30px; border-radius:50%;
+      background:${couleur}; border:3px solid white;
+      box-shadow:0 2px 6px rgba(0,0,0,.25);
+      display:flex; align-items:center; justify-content:center;
+      font-size:13px;
+    ">✂️</div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+  });
+}
+
+// On stocke les marqueurs pour pouvoir les filtrer
+const marqueurs = coiffeurs.map(c => {
+  const marker = L.marker([c.lat, c.lng], { icon: creerIcone(c.type) })
+    .addTo(carte)
+    .on('click', () => ouvrirPanel(c));
+  marker.coiffeurData = c;
+  return marker;
+});
+
+// ─────────────────────────────────────────
+// 4. FILTRES
+// ─────────────────────────────────────────
+let filtreActif = 'tous';
+
+function toggleFiltre(chip) {
+  // Désactiver tous les chips
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('actif'));
+  chip.classList.add('actif');
+  filtreActif = chip.dataset.filtre;
+  appliquerFiltres();
+}
+
+function appliquerFiltres() {
+  let nb = 0;
+  marqueurs.forEach(marker => {
+    const c = marker.coiffeurData;
+    let visible = false;
+
+    switch (filtreActif) {
+      case 'tous':     visible = true; break;
+      case 'barber':   visible = c.type === 'barber'; break;
+      case 'salon':    visible = c.type === 'salon'; break;
+      case 'mixte':    visible = c.type === 'mixte'; break;
+      case 'pas_cher': visible = c.prix === '€'; break;
+      case 'ouvert':   visible = c.ouvert === true; break;
+    }
+
+    if (visible) { marker.addTo(carte); nb++; }
+    else         { marker.remove(); }
+  });
+
+  document.getElementById('nb-coiffeurs').textContent = nb;
+}
+
+// ─────────────────────────────────────────
+// 5. PANNEAU LATÉRAL
+// ─────────────────────────────────────────
+function ouvrirPanel(c) {
+  const etoiles = '★'.repeat(Math.round(c.note)) + '☆'.repeat(5 - Math.round(c.note));
+  const typeLabel = { barber: 'Barber', salon: 'Salon femmes', mixte: 'Mixte' }[c.type];
+  const statutLabel = c.ouvert
+    ? '<span style="color:#1D9E75">● Ouvert</span>'
+    : '<span style="color:#E24B4A">● Fermé</span>';
+
+  document.getElementById('panel-contenu').innerHTML = `
+    <div class="panel-type ${c.type}">${typeLabel}</div>
+    <h2>${c.nom}</h2>
+
+    <div class="panel-info">
+      <span class="icone">📍</span>
+      <span>${c.adresse}</span>
+    </div>
+    <div class="panel-info">
+      <span class="icone">💶</span>
+      <span>${c.prix}</span>
+    </div>
+    <div class="panel-info">
+      <span class="icone">🕐</span>
+      <span>${statutLabel} · ${c.horaires}</span>
+    </div>
+
+    <div class="panel-section">
+      <h3>Note clients</h3>
+      <div class="etoiles">${etoiles}<span>${c.note}/5 (${c.avis} avis)</span></div>
+    </div>
+
+    <a id="lien-maps" href="${c.maps}" target="_blank">
+      Voir sur Google Maps →
+    </a>
+  `;
+
+  document.getElementById('panel').classList.add('ouvert');
+}
+
+function fermerPanel() {
+  document.getElementById('panel').classList.remove('ouvert');
+}
+
+// ─────────────────────────────────────────
+// 6. LOCALISATION GPS
+// ─────────────────────────────────────────
+function meLocaliser() {
+  if (!navigator.geolocation) {
+    alert("La géolocalisation n'est pas supportée par ce navigateur.");
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(pos => {
+    const { latitude, longitude } = pos.coords;
+    carte.setView([latitude, longitude], 15);
+
+    L.marker([latitude, longitude], {
+      icon: L.divIcon({
+        className: '',
+        html: `<div style="width:16px;height:16px;border-radius:50%;background:#185FA5;border:3px solid white;box-shadow:0 0 0 4px rgba(24,95,165,0.25)"></div>`,
+        iconSize: [16, 16], iconAnchor: [8, 8]
+      })
+    }).addTo(carte).bindPopup("Vous êtes ici").openPopup();
+  }, () => {
+    alert("Impossible d'accéder à votre position.");
+  });
+}
+</script>
+</body>
+</html>

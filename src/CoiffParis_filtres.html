@@ -1,0 +1,1869 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CoiffParis — Trouver votre coiffeur idéal à Paris</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ── Slider de note ── */
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%; height: 4px; border-radius: 2px;
+      background: #e2e8f0; outline: none; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #0f172a; border: 2.5px solid white;
+      box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #0f172a; border: 2.5px solid white; cursor: pointer;
+    }
+
+    /* ── Toggle switch ── */
+    .sw { position: relative; display: inline-block; width: 38px; height: 21px; flex-shrink: 0; }
+    .sw input { opacity: 0; width: 0; height: 0; }
+    .sw-track {
+      position: absolute; inset: 0;
+      background: #cbd5e1; border-radius: 21px; cursor: pointer; transition: .2s;
+    }
+    .sw-track::before {
+      content: ''; position: absolute;
+      width: 15px; height: 15px; left: 3px; bottom: 3px;
+      background: white; border-radius: 50%; transition: .2s;
+    }
+    .sw input:checked + .sw-track { background: #0f172a; }
+    .sw input:checked + .sw-track::before { transform: translateX(17px); }
+
+    /* ── Sidebar scrollbar fine ── */
+    #sidebar { scrollbar-width: thin; scrollbar-color: #e2e8f0 transparent; }
+    #sidebar::-webkit-scrollbar { width: 3px; }
+    #sidebar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 2px; }
+
+    /* ── Section accordion ── */
+    .sec-icon { transition: transform .2s; }
+    .sec-toggle.collapsed .sec-icon { transform: rotate(-90deg); }
+    .sec-body { transition: none; }
+
+    /* ── Popup Leaflet ── */
+    .leaflet-popup-content-wrapper {
+      border-radius: 14px !important;
+      box-shadow: 0 8px 30px rgba(0,0,0,.14) !important;
+      padding: 0 !important; border: none !important;
+    }
+    .leaflet-popup-content { margin: 0 !important; line-height: 1 !important; }
+    .leaflet-popup-tip-container { display: none !important; }
+    .leaflet-popup-close-button {
+      top: 10px !important; right: 12px !important;
+      font-size: 18px !important; color: #94a3b8 !important;
+    }
+
+    /* ── Checkbox accent ── */
+    input[type="checkbox"] { accent-color: #0f172a; }
+
+    /* ── Logo ── */
+    .logo-name {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-weight: 600; font-size: 16px; color: #0f172a; letter-spacing: .01em;
+    }
+
+    /* ── Recherche autocomplete ── */
+    #search-wrap { position: relative; flex: 1; max-width: 420px; }
+    #search-box {
+      display: flex; align-items: center; gap: 0;
+      background: white; border: 1.5px solid #e2e8f0;
+      border-radius: 24px; padding: 0 4px 0 14px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.07);
+      transition: border-color .2s, box-shadow .2s; height: 40px;
+    }
+    #search-box:focus-within {
+      border-color: #0f172a; box-shadow: 0 2px 18px rgba(0,0,0,.13);
+    }
+    .search-loc-icon { color: #cbd5e1; flex-shrink: 0; transition: color .25s; }
+    #search-box:focus-within .search-loc-icon { color: #64748b; }
+    @keyframes loc-pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.55;transform:scale(.82)} }
+    #search-box:focus-within .search-loc-icon { animation: loc-pulse 1.6s ease-in-out infinite; }
+    #search-sep { width:1px; height:20px; background:#e8edf3; flex-shrink:0; margin:0 2px; }
+    #gps-btn {
+      flex-shrink:0; background:none; border:none; cursor:pointer;
+      width:34px; height:34px; display:flex; align-items:center; justify-content:center;
+      border-radius:50%; color:#94a3b8; transition:color .2s, background .2s;
+    }
+    #gps-btn:hover { color:#0f172a; background:#f1f5f9; }
+    #gps-btn.gps-spin svg { animation: gps-spin .9s linear infinite; }
+    @keyframes gps-spin { to { transform:rotate(360deg); } }
+    #search-dropdown {
+      position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 200;
+      background: white; border: 1px solid #e8edf3; border-radius: 16px;
+      box-shadow: 0 8px 32px rgba(0,0,0,.11);
+      overflow: hidden;
+      opacity: 0; transform: translateY(-6px);
+      transition: transform .18s ease, opacity .18s ease;
+      pointer-events: none;
+    }
+    #search-dropdown.open { opacity: 1; transform: translateY(0); pointer-events: auto; }
+    .search-item {
+      padding: 11px 16px; cursor: pointer; font-size: 13px; color: #374151;
+      border-bottom: 1px solid #f1f5f9; display: flex; align-items: center; gap: 10px;
+      transition: background .1s;
+    }
+    .search-item:last-child { border-bottom: none; }
+    .search-item:hover, .search-item.si-active { background: #f8fafc; }
+    .si-label { flex:1; min-width:0; }
+    .si-main { font-weight:600; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .si-sub  { font-size:11px; color:#94a3b8; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .si-badge {
+      font-size:10px; font-weight:700; padding:2px 7px; flex-shrink:0;
+      background:#0f172a; color:white; border-radius:20px; margin-left:auto;
+    }
+
+    /* ── Modale détail ── */
+    #detail-modal {
+      position: fixed; inset: 0; z-index: 500;
+      background: rgba(15,23,42,.5); backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px; opacity: 0; pointer-events: none;
+      transition: opacity .2s;
+    }
+    #detail-modal.open { opacity: 1; pointer-events: auto; }
+    #detail-inner {
+      background: white; border-radius: 20px;
+      width: 100%; max-width: 540px; max-height: 88vh;
+      overflow-y: auto; position: relative;
+      transform: translateY(16px); transition: transform .2s;
+      scrollbar-width: thin; scrollbar-color: #e2e8f0 transparent;
+    }
+    #detail-modal.open #detail-inner { transform: translateY(0); }
+    #detail-inner::-webkit-scrollbar { width: 3px; }
+    #detail-inner::-webkit-scrollbar-thumb { background: #e2e8f0; }
+
+    /* ── Fluidité carte ── */
+    #map { will-change: transform; touch-action: none; }
+    .leaflet-container { font-family: system-ui, sans-serif; }
+  </style>
+</head>
+
+<body class="bg-slate-100 antialiased overflow-hidden" style="height:100dvh">
+
+<!-- ── Toast de mise à jour discrète ── -->
+<div id="osm-toast"
+  style="display:none;position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+         background:#0f172a;color:white;font-size:12px;padding:7px 16px;border-radius:20px;
+         z-index:100;transition:opacity .4s;white-space:nowrap">
+  ✂ Mise à jour des données…
+</div>
+
+<!-- ── Modale de détail ── -->
+<div id="detail-modal" onclick="closeDetailOverlay(event)">
+  <div id="detail-inner">
+    <button onclick="closeDetail()"
+      style="position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:50%;
+             background:#f1f5f9;border:none;cursor:pointer;font-size:20px;color:#64748b;
+             display:flex;align-items:center;justify-content:center;z-index:2;line-height:1">×</button>
+    <div id="detail-content"></div>
+  </div>
+</div>
+
+<!-- ── Fond mobile sidebar ── -->
+<div id="backdrop"
+  class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden"
+  onclick="closeSidebar()"></div>
+
+<div class="flex h-full">
+
+  <!-- ══════════════════════════════════════════════════════
+       SIDEBAR
+  ══════════════════════════════════════════════════════ -->
+  <aside id="sidebar"
+    class="fixed lg:static inset-y-0 left-0 z-40
+           w-[300px] xl:w-80 bg-white flex flex-col
+           border-r border-slate-200 overflow-hidden
+           -translate-x-full lg:translate-x-0
+           transition-transform duration-300 ease-in-out">
+
+    <!-- En-tête sidebar -->
+    <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 flex-shrink-0">
+      <div class="flex items-center gap-2">
+        <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h18M7 8h10M10 12h4"/>
+        </svg>
+        <span class="text-sm font-semibold text-slate-800">Filtres</span>
+        <span id="active-badge"
+          class="hidden text-[11px] font-bold bg-slate-900 text-white rounded-full px-1.5 py-0.5 leading-none">0</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button onclick="resetFilters()"
+          class="text-xs text-slate-400 hover:text-slate-700 px-2 py-1 hover:bg-slate-100 rounded-md transition-colors">
+          Effacer tout
+        </button>
+        <button onclick="closeSidebar()"
+          class="lg:hidden p-1.5 hover:bg-slate-100 rounded-lg transition-colors ml-1">
+          <svg class="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Corps scrollable -->
+    <div class="flex-1 overflow-y-auto divide-y divide-slate-100">
+
+      <!-- ─── 1. TYPE DE SALON ─── -->
+      <div class="px-5 py-3">
+        <button class="sec-toggle w-full flex items-center justify-between py-1 group" onclick="toggleSec(this)">
+          <span class="text-[11px] font-semibold tracking-wider uppercase text-slate-400 group-hover:text-slate-600 transition-colors">Type de salon</span>
+          <svg class="sec-icon w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+        <div class="sec-body mt-3 space-y-3">
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="type" data-value="classique" onchange="applyFilters()" />
+            <div>
+              <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Salon Classique / Mixte</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="type" data-value="barber" onchange="applyFilters()" />
+            <div>
+              <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Barber Shop</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="type" data-value="afro" onchange="applyFilters()" />
+            <div>
+              <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Cheveux Texturés / Afro</p>
+              <p class="text-xs text-slate-400 mt-0.5">Bouclés, frisés, crépus</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="type" data-value="eco" onchange="applyFilters()" />
+            <div>
+              <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Éco-responsable / Bio</p>
+              <p class="text-xs text-slate-400 mt-0.5">Coloration végétale</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="type" data-value="prive" onchange="applyFilters()" />
+            <div>
+              <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Salon Privé / Haut de gamme</p>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- ─── 2. TARIFICATION & BUDGET ─── -->
+      <div class="px-5 py-3">
+        <button class="sec-toggle w-full flex items-center justify-between py-1 group" onclick="toggleSec(this)">
+          <span class="text-[11px] font-semibold tracking-wider uppercase text-slate-400 group-hover:text-slate-600 transition-colors">Tarification &amp; Budget</span>
+          <svg class="sec-icon w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+        <div class="sec-body mt-3 space-y-4">
+
+          <!-- Toggle tarif non-genré -->
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-sm font-medium text-slate-700">Tarifs non-genrés</p>
+              <p class="text-xs text-slate-400 mt-0.5">Au temps ou à la longueur</p>
+            </div>
+            <label class="sw mt-0.5">
+              <input type="checkbox" id="nonGendered" onchange="applyFilters()" />
+              <span class="sw-track"></span>
+            </label>
+          </div>
+
+          <!-- Gamme de prix avec tranches -->
+          <div>
+            <p class="text-xs text-slate-400 font-medium mb-2">Gamme de prix (coupe)</p>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button class="price-btn py-2 px-1 text-left border border-slate-200 rounded-lg hover:border-slate-400 transition-all"
+                data-price="1" onclick="togglePrice(this)">
+                <span class="text-sm font-bold text-slate-700 block">€</span>
+                <span class="text-[10px] text-slate-400">10 – 20 €</span>
+              </button>
+              <button class="price-btn py-2 px-1 text-left border border-slate-200 rounded-lg hover:border-slate-400 transition-all"
+                data-price="2" onclick="togglePrice(this)">
+                <span class="text-sm font-bold text-slate-700 block">€€</span>
+                <span class="text-[10px] text-slate-400">20 – 35 €</span>
+              </button>
+              <button class="price-btn py-2 px-1 text-left border border-slate-200 rounded-lg hover:border-slate-400 transition-all"
+                data-price="3" onclick="togglePrice(this)">
+                <span class="text-sm font-bold text-slate-700 block">€€€</span>
+                <span class="text-[10px] text-slate-400">35 – 50 €</span>
+              </button>
+              <button class="price-btn py-2 px-1 text-left border border-slate-200 rounded-lg hover:border-slate-400 transition-all"
+                data-price="4" onclick="togglePrice(this)">
+                <span class="text-sm font-bold text-slate-700 block">€€€€</span>
+                <span class="text-[10px] text-slate-400">+ de 50 €</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Réduction étudiant -->
+          <label class="flex items-center gap-3 cursor-pointer group">
+            <input type="checkbox" class="w-4 h-4 rounded cursor-pointer flex-shrink-0" id="studentDiscount" onchange="applyFilters()" />
+            <span class="text-sm text-slate-700 group-hover:text-slate-900">Réductions Étudiants / -25 ans</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- ─── 3. PRESTATIONS ─── -->
+      <div class="px-5 py-3">
+        <button class="sec-toggle w-full flex items-center justify-between py-1 group" onclick="toggleSec(this)">
+          <span class="text-[11px] font-semibold tracking-wider uppercase text-slate-400 group-hover:text-slate-600 transition-colors">Prestations recherchées</span>
+          <svg class="sec-icon w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+        <div class="sec-body mt-3 space-y-3">
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="service" data-value="coupe" onchange="applyFilters()" />
+            <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Coupe seule <span class="font-normal text-slate-400">(sans coiffage)</span></p>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="service" data-value="barbe" onchange="applyFilters()" />
+            <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Barbe <span class="font-normal text-slate-400">(Taille / Rasage)</span></p>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="service" data-value="forfait" onchange="applyFilters()" />
+            <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Forfait Coupe + Barbe</p>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="service" data-value="technique" onchange="applyFilters()" />
+            <div>
+              <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Technique</p>
+              <p class="text-xs text-slate-400 mt-0.5">Balayage, Mèches, Ombré, Patine</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="service" data-value="coloration" onchange="applyFilters()" />
+            <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Coloration <span class="font-normal text-slate-400">(Classique ou Végétale)</span></p>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="service" data-value="lissage" onchange="applyFilters()" />
+            <div>
+              <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Lissage</p>
+              <p class="text-xs text-slate-400 mt-0.5">Brésilien, Tanin, Japonais</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="service" data-value="soin" onchange="applyFilters()" />
+            <div>
+              <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Soin Profond</p>
+              <p class="text-xs text-slate-400 mt-0.5">Tokio Inkarami, Olaplex, Botox capillaire</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer group">
+            <input type="checkbox" class="mt-0.5 w-4 h-4 rounded cursor-pointer flex-shrink-0" data-filter="service" data-value="evenementiel" onchange="applyFilters()" />
+            <p class="text-sm text-slate-700 group-hover:text-slate-900 font-medium leading-tight">Coiffure Événementielle <span class="font-normal text-slate-400">/ Mariage</span></p>
+          </label>
+        </div>
+      </div>
+
+      <!-- ─── 4. RÉPUTATION & LOGISTIQUE ─── -->
+      <div class="px-5 py-3">
+        <button class="sec-toggle w-full flex items-center justify-between py-1 group" onclick="toggleSec(this)">
+          <span class="text-[11px] font-semibold tracking-wider uppercase text-slate-400 group-hover:text-slate-600 transition-colors">Réputation &amp; Logistique</span>
+          <svg class="sec-icon w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+        <div class="sec-body mt-3 space-y-4">
+
+          <!-- Slider note minimale -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <p class="text-sm font-medium text-slate-700">Note minimale</p>
+              <span id="rating-label" class="text-xs font-semibold text-slate-500">Toutes</span>
+            </div>
+            <input type="range" id="minRating" min="0" max="5" step="0.5" value="0"
+              oninput="onRating(this)" class="w-full" />
+            <div class="flex justify-between text-[10px] text-slate-400 mt-1.5">
+              <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5 ★</span>
+            </div>
+          </div>
+
+          <!-- Checkboxes logistique -->
+          <div class="space-y-3 pt-1">
+            <label class="flex items-center gap-3 cursor-pointer group">
+              <input type="checkbox" class="w-4 h-4 rounded cursor-pointer flex-shrink-0" id="walkIn" onchange="applyFilters()" />
+              <span class="text-sm text-slate-700 group-hover:text-slate-900">Sans rendez-vous accepté</span>
+            </label>
+            <label class="flex items-center gap-3 cursor-pointer group">
+              <input type="checkbox" class="w-4 h-4 rounded cursor-pointer flex-shrink-0" id="openMonday" onchange="applyFilters()" />
+              <span class="text-sm text-slate-700 group-hover:text-slate-900">Ouvert le lundi</span>
+            </label>
+            <label class="flex items-center gap-3 cursor-pointer group">
+              <input type="checkbox" class="w-4 h-4 rounded cursor-pointer flex-shrink-0" id="nocturnal" onchange="applyFilters()" />
+              <div>
+                <span class="text-sm text-slate-700 group-hover:text-slate-900">Nocturnes</span>
+                <span class="text-xs text-slate-400 ml-1">(après 20h)</span>
+              </div>
+            </label>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- fin scrollable -->
+  </aside>
+
+  <!-- ══════════════════════════════════════════════════════
+       ZONE PRINCIPALE
+  ══════════════════════════════════════════════════════ -->
+  <div class="flex-1 flex flex-col min-w-0">
+
+    <!-- Barre du haut -->
+    <header class="h-14 bg-white border-b border-slate-200 flex items-center gap-3 px-4 flex-shrink-0 z-10">
+      <!-- Bouton filtre mobile -->
+      <button onclick="openSidebar()"
+        class="lg:hidden flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-600
+               border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors flex-shrink-0">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h18M7 8h10M10 12h4"/>
+        </svg>
+        Filtres
+        <span id="mobile-badge" class="hidden text-[10px] font-bold bg-slate-800 text-white rounded-full px-1.5 py-0.5">0</span>
+      </button>
+
+      <!-- Logo -->
+      <div class="flex items-center gap-2 flex-shrink-0">
+        <svg width="34" height="34" viewBox="0 0 34 34" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.22))">
+          <defs>
+            <linearGradient id="logo-g" x1="0" y1="0" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#334155"/><stop offset="100%" stop-color="#0f172a"/>
+            </linearGradient>
+          </defs>
+          <rect width="34" height="34" rx="10" fill="url(#logo-g)"/>
+          <!-- anneau haut -->
+          <circle cx="10" cy="9.5" r="3.2" stroke="white" stroke-width="1.8" fill="none"/>
+          <!-- anneau bas -->
+          <circle cx="10" cy="24.5" r="3.2" stroke="white" stroke-width="1.8" fill="none"/>
+          <!-- lame haute -->
+          <line x1="12.3" y1="11.2" x2="25" y2="23" stroke="white" stroke-width="1.8" stroke-linecap="round"/>
+          <!-- lame basse -->
+          <line x1="12.3" y1="22.8" x2="25" y2="11" stroke="white" stroke-width="1.8" stroke-linecap="round"/>
+          <!-- pivot -->
+          <circle cx="18.2" cy="17" r="1.8" fill="white"/>
+        </svg>
+        <span class="logo-name hidden sm:block">CoiffParis</span>
+      </div>
+
+      <!-- Recherche avec autocomplete -->
+      <div id="search-wrap">
+        <div id="search-box">
+          <!-- Icône localisation (pulse quand focus) -->
+          <svg class="search-loc-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/>
+            <circle cx="12" cy="9" r="2.5" fill="currentColor" stroke="none"/>
+          </svg>
+          <input id="search-input" type="text"
+            placeholder="Quartier, 11e, adresse…"
+            style="flex:1;background:transparent;border:none;outline:none;font-size:13px;color:#0f172a;padding:0 8px;min-width:0"
+            oninput="onSearchInput(this.value)"
+            onkeydown="onSearchKeydown(event)"
+            autocomplete="off" />
+          <button id="search-clear" onclick="clearSearch()"
+            style="display:none;background:none;border:none;cursor:pointer;color:#94a3b8;font-size:18px;padding:0 4px;line-height:1;flex-shrink:0">×</button>
+          <div id="search-sep"></div>
+          <!-- Bouton GPS -->
+          <button id="gps-btn" title="Me localiser" onclick="geolocate()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+              <path d="M12 8a4 4 0 100 8 4 4 0 000-8z" stroke-dasharray="25" stroke-dashoffset="0"/>
+            </svg>
+          </button>
+        </div>
+        <div id="search-dropdown"></div>
+      </div>
+
+      <!-- Compteur résultats -->
+      <div class="ml-auto flex-shrink-0 text-sm text-slate-500">
+        <span id="result-count" class="font-semibold text-slate-800">0</span>
+        <span class="hidden sm:inline"> résultats</span>
+      </div>
+    </header>
+
+    <!-- Barre de tags actifs -->
+    <div id="tags-bar" class="hidden items-center gap-2 px-4 py-2 bg-white border-b border-slate-100 flex-wrap">
+      <span class="text-xs text-slate-400">Actif :</span>
+      <div id="active-tags" class="flex gap-1.5 flex-wrap"></div>
+    </div>
+
+    <!-- Carte -->
+    <div id="map" class="flex-1 z-0"></div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     JAVASCRIPT
+══════════════════════════════════════════════════════ -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   DONNÉES DE DÉMONSTRATION — complètes, couvrant tous les filtres
+   Chaque coiffeur a TOUS les champs renseignés.
+   priceCategory : 1=€(10-20€)  2=€€(20-35€)  3=€€€(35-50€)  4=€€€€(50€+)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const SAMPLE_DATA = [
+  {
+    id: 1, nom: "Barbershop Rex",
+    adresse: "42 Rue de la Roquette, 75011",
+    lat: 48.8530, lng: 2.3740,
+    type: ["barber"],
+    priceCategory: 1,
+    isNonGendered: false, hasStudentDiscount: true,
+    services: ["coupe", "barbe", "forfait"],
+    servicePrices: { coupe: "15€", barbe: "12€", forfait: "25€" },
+    horaires: "Lun–Sam : 9h–19h30  ·  Dim : fermé",
+    rating: 4.7, reviewCount: 128,
+    acceptsWalkIn: true, openMonday: true, isNocturnal: false,
+    phone: "01 43 00 12 34", website: "",
+    avis: [
+      { auteur: "Lucas M.", note: 5, texte: "Top barbier du 11e, coupe propre et rapide. Je recommande les yeux fermés !" },
+      { auteur: "Théo B.", note: 4, texte: "Bonne ambiance, prix corrects. La barbe est nickel." },
+      { auteur: "Antoine R.", note: 5, texte: "Mon barbier depuis 3 ans. Toujours au top." }
+    ]
+  },
+  {
+    id: 2, nom: "Salon Éclat",
+    adresse: "18 Rue Montorgueil, 75002",
+    lat: 48.8635, lng: 2.3470,
+    type: ["classique", "prive"],
+    priceCategory: 4,
+    isNonGendered: false, hasStudentDiscount: false,
+    services: ["coupe", "technique", "coloration", "soin", "evenementiel", "lissage"],
+    servicePrices: { coupe: "75€", technique: "120€+", coloration: "90€", soin: "60€", lissage: "180€", evenementiel: "150€+" },
+    horaires: "Mar–Sam : 9h–19h  ·  Lun & Dim : fermé",
+    rating: 4.9, reviewCount: 203,
+    acceptsWalkIn: false, openMonday: false, isNocturnal: false,
+    phone: "01 42 36 80 20", website: "salon-eclat.fr",
+    avis: [
+      { auteur: "Camille D.", note: 5, texte: "Expérience luxueuse du début à la fin. Les colorations sont sublimes." },
+      { auteur: "Sophie L.", note: 5, texte: "Le meilleur salon de Paris pour les techniques. Mon balayage est parfait." },
+      { auteur: "Marie F.", note: 4, texte: "Très professionnel, un peu cher mais la qualité est au rendez-vous." }
+    ]
+  },
+  {
+    id: 3, nom: "Atelier Naturel",
+    adresse: "14 Rue des Batignolles, 75017",
+    lat: 48.8840, lng: 2.3210,
+    type: ["eco"],
+    priceCategory: 2,
+    isNonGendered: true, hasStudentDiscount: true,
+    services: ["coupe", "coloration", "soin"],
+    servicePrices: { coupe: "28€", coloration: "45€", soin: "35€" },
+    horaires: "Mar–Sam : 10h–18h30  ·  Lun & Dim : fermé",
+    rating: 4.6, reviewCount: 89,
+    acceptsWalkIn: true, openMonday: false, isNocturnal: false,
+    phone: "01 46 22 55 10", website: "atelier-naturel.com",
+    avis: [
+      { auteur: "Claire V.", note: 5, texte: "Enfin un salon bio qui fait des colorations magnifiques ! Mes cheveux adorent." },
+      { auteur: "Paul D.", note: 4, texte: "Accueil chaleureux, produits naturels de qualité." },
+      { auteur: "Emma G.", note: 5, texte: "Tarifs non-genrés et équipe sympa. Je reviens toujours." }
+    ]
+  },
+  {
+    id: 4, nom: "Kinky & Curly Studio",
+    adresse: "7 Rue Oberkampf, 75011",
+    lat: 48.8651, lng: 2.3681,
+    type: ["afro"],
+    priceCategory: 3,
+    isNonGendered: true, hasStudentDiscount: true,
+    services: ["coupe", "soin", "technique", "evenementiel", "coloration"],
+    servicePrices: { coupe: "45€", soin: "50€", technique: "80€", evenementiel: "120€+", coloration: "70€" },
+    horaires: "Lun–Sam : 10h–20h  ·  Dim : 11h–17h",
+    rating: 4.8, reviewCount: 156,
+    acceptsWalkIn: false, openMonday: true, isNocturnal: true,
+    phone: "01 43 55 78 90", website: "kinkycurly.fr",
+    avis: [
+      { auteur: "Nadia K.", note: 5, texte: "LA référence pour les cheveux afro à Paris. Maîtrise parfaite des textures." },
+      { auteur: "Fatoumata S.", note: 5, texte: "Accueil magnifique, les stylistes savent vraiment travailler les cheveux naturels." },
+      { auteur: "Joy M.", note: 4, texte: "Bonne coupe, le salon est joli et bien situé." }
+    ]
+  },
+  {
+    id: 5, nom: "Studio Noir",
+    adresse: "61 Rue Oberkampf, 75011",
+    lat: 48.8645, lng: 2.3800,
+    type: ["barber"],
+    priceCategory: 3,
+    isNonGendered: false, hasStudentDiscount: false,
+    services: ["coupe", "barbe", "forfait", "soin"],
+    servicePrices: { coupe: "40€", barbe: "25€", forfait: "60€", soin: "30€" },
+    horaires: "Mar–Dim : 11h–21h  ·  Lun : fermé",
+    rating: 4.8, reviewCount: 312,
+    acceptsWalkIn: true, openMonday: false, isNocturnal: true,
+    phone: "01 43 38 22 44", website: "studionoir.paris",
+    avis: [
+      { auteur: "Kevin T.", note: 5, texte: "Le meilleur barbier de Paris, sans hésitation. Ambiance incroyable." },
+      { auteur: "Maxime B.", note: 5, texte: "Coupe de folie. Je viens de l'autre bout de Paris pour ça." },
+      { auteur: "Romain L.", note: 4, texte: "Très bonne maîtrise du dégradé, propre et soigné." }
+    ]
+  },
+  {
+    id: 6, nom: "Salon Belle & Forme",
+    adresse: "22 Rue du Fbg Saint-Antoine, 75012",
+    lat: 48.8513, lng: 2.3720,
+    type: ["classique"],
+    priceCategory: 2,
+    isNonGendered: true, hasStudentDiscount: true,
+    services: ["coupe", "coloration", "lissage", "technique", "soin"],
+    servicePrices: { coupe: "25€", coloration: "40€", lissage: "80€", technique: "55€", soin: "30€" },
+    horaires: "Lun–Sam : 9h–19h  ·  Dim : fermé",
+    rating: 4.3, reviewCount: 44,
+    acceptsWalkIn: true, openMonday: true, isNocturnal: false,
+    phone: "01 43 43 10 20", website: "",
+    avis: [
+      { auteur: "Julie M.", note: 4, texte: "Très bon rapport qualité-prix. Les colorations sont jolies." },
+      { auteur: "Isabelle C.", note: 5, texte: "Toujours contente de ma coupe ! Équipe sympa et attentionnée." },
+      { auteur: "Sandra R.", note: 3, texte: "Bien mais parfois il faut attendre même avec rdv." }
+    ]
+  },
+  {
+    id: 7, nom: "Maison Dorée",
+    adresse: "5 Rue du Fbg Saint-Honoré, 75008",
+    lat: 48.8700, lng: 2.3150,
+    type: ["prive", "classique"],
+    priceCategory: 4,
+    isNonGendered: false, hasStudentDiscount: false,
+    services: ["coupe", "technique", "coloration", "soin", "evenementiel", "lissage"],
+    servicePrices: { coupe: "90€", technique: "200€+", coloration: "130€", soin: "80€", lissage: "220€", evenementiel: "300€+" },
+    horaires: "Mar–Sam : 10h–19h  ·  Lun & Dim : fermé",
+    rating: 4.9, reviewCount: 67,
+    acceptsWalkIn: false, openMonday: false, isNocturnal: false,
+    phone: "01 42 65 50 00", website: "maisondoree-paris.fr",
+    avis: [
+      { auteur: "Alexandra B.", note: 5, texte: "Un moment exceptionnel. L'équipe est d'un professionnalisme rare." },
+      { auteur: "Charlotte V.", note: 5, texte: "Le meilleur salon de Paris 8e. Ambiance feutrée, résultat parfait." },
+      { auteur: "Laure H.", note: 4, texte: "Très haut de gamme, le prix en vaut la peine pour un événement." }
+    ]
+  },
+  {
+    id: 8, nom: "Chez Mamadou",
+    adresse: "55 Bd de Belleville, 75011",
+    lat: 48.8672, lng: 2.3783,
+    type: ["afro", "barber"],
+    priceCategory: 1,
+    isNonGendered: false, hasStudentDiscount: true,
+    services: ["coupe", "barbe", "forfait"],
+    servicePrices: { coupe: "15€", barbe: "10€", forfait: "20€" },
+    horaires: "Lun–Sam : 9h–20h  ·  Dim : 10h–16h",
+    rating: 4.4, reviewCount: 76,
+    acceptsWalkIn: true, openMonday: true, isNocturnal: false,
+    phone: "01 43 55 04 44", website: "",
+    avis: [
+      { auteur: "Ibrahim D.", note: 5, texte: "Prix imbattables et coupe impeccable. Mon incontournable." },
+      { auteur: "Omar S.", note: 4, texte: "Accueil super sympa, résultat top pour le prix." },
+      { auteur: "David M.", note: 4, texte: "Barbier de quartier authentique, on s'y sent bien." }
+    ]
+  },
+  {
+    id: 9, nom: "L'Atelier 75",
+    adresse: "9 Rue de Rennes, 75006",
+    lat: 48.8510, lng: 2.3290,
+    type: ["classique"],
+    priceCategory: 3,
+    isNonGendered: true, hasStudentDiscount: true,
+    services: ["coupe", "coloration", "technique", "soin", "lissage"],
+    servicePrices: { coupe: "48€", coloration: "65€", technique: "90€", soin: "45€", lissage: "110€" },
+    horaires: "Lun–Sam : 9h30–20h30  ·  Dim : fermé",
+    rating: 4.1, reviewCount: 54,
+    acceptsWalkIn: false, openMonday: true, isNocturnal: true,
+    phone: "01 45 48 22 00", website: "latelier75.fr",
+    avis: [
+      { auteur: "Pauline G.", note: 4, texte: "Bonne coupe, l'équipe est à l'écoute. Quartier Saint-Germain pratique." },
+      { auteur: "Hélène D.", note: 4, texte: "Toujours satisfaite de mes colorations ici." },
+      { auteur: "Laura F.", note: 3, texte: "Bien mais j'ai attendu 20 minutes passé l'heure de mon rdv." }
+    ]
+  },
+  {
+    id: 10, nom: "Prestige Barbers",
+    adresse: "35 Rue de Courcelles, 75008",
+    lat: 48.8780, lng: 2.3100,
+    type: ["barber", "prive"],
+    priceCategory: 3,
+    isNonGendered: false, hasStudentDiscount: false,
+    services: ["coupe", "barbe", "forfait", "soin"],
+    servicePrices: { coupe: "45€", barbe: "30€", forfait: "70€", soin: "35€" },
+    horaires: "Lun–Sam : 10h–20h  ·  Dim : fermé",
+    rating: 4.8, reviewCount: 211,
+    acceptsWalkIn: true, openMonday: true, isNocturnal: false,
+    phone: "01 47 63 33 33", website: "prestige-barbers.com",
+    avis: [
+      { auteur: "Nicolas P.", note: 5, texte: "Expérience premium au barbier. Les produits sont de qualité, l'ambiance est feutrée." },
+      { auteur: "Julien M.", note: 5, texte: "Mon barbier de confiance depuis 2 ans. Toujours impeccable." },
+      { auteur: "Pierre L.", note: 4, texte: "Très bonne prestation, le rasage au coupe-chou est un régal." }
+    ]
+  },
+  {
+    id: 11, nom: "Green Coiff",
+    adresse: "22 Rue de la Butte aux Cailles, 75013",
+    lat: 48.8260, lng: 2.3520,
+    type: ["eco"],
+    priceCategory: 2,
+    isNonGendered: true, hasStudentDiscount: true,
+    services: ["coupe", "coloration", "soin", "technique"],
+    servicePrices: { coupe: "28€", coloration: "50€", soin: "40€", technique: "70€" },
+    horaires: "Mar–Sam : 10h–19h  ·  Lun & Dim : fermé",
+    rating: 4.5, reviewCount: 92,
+    acceptsWalkIn: false, openMonday: false, isNocturnal: false,
+    phone: "01 45 80 50 13", website: "greencoiff.fr",
+    avis: [
+      { auteur: "Élise B.", note: 5, texte: "Superbe salon écolo, les colorations végétales sont bluffantes !" },
+      { auteur: "Marion V.", note: 4, texte: "Produits naturels et sans ammoniaque. Mon cuir chevelu me remercie." },
+      { auteur: "Thomas K.", note: 5, texte: "Enfin un salon qui respecte l'environnement ET qui fait du bon travail." }
+    ]
+  },
+  {
+    id: 12, nom: "Coupe & Style",
+    adresse: "88 Av. Émile Zola, 75015",
+    lat: 48.8450, lng: 2.2920,
+    type: ["classique"],
+    priceCategory: 1,
+    isNonGendered: true, hasStudentDiscount: false,
+    services: ["coupe", "coloration", "soin"],
+    servicePrices: { coupe: "18€", coloration: "35€", soin: "20€" },
+    horaires: "Lun–Sam : 9h–19h  ·  Dim : fermé",
+    rating: 4.3, reviewCount: 38,
+    acceptsWalkIn: true, openMonday: true, isNocturnal: false,
+    phone: "01 45 79 11 22", website: "",
+    avis: [
+      { auteur: "Bernard L.", note: 4, texte: "Bon salon de quartier, prix raisonnables. Je recommande." },
+      { auteur: "Monique G.", note: 5, texte: "Ma coiffeuse préférée du 15e ! Toujours à l'écoute." },
+      { auteur: "Gérard P.", note: 3, texte: "Correct mais rien d'exceptionnel non plus." }
+    ]
+  },
+  {
+    id: 13, nom: "AfroChic Paris",
+    adresse: "12 Rue Pajol, 75018",
+    lat: 48.8870, lng: 2.3620,
+    type: ["afro"],
+    priceCategory: 2,
+    isNonGendered: true, hasStudentDiscount: true,
+    services: ["coupe", "soin", "evenementiel", "technique", "coloration"],
+    servicePrices: { coupe: "30€", soin: "45€", evenementiel: "100€+", technique: "65€", coloration: "55€" },
+    horaires: "Lun–Sam : 10h–21h  ·  Dim : 11h–17h",
+    rating: 4.6, reviewCount: 103,
+    acceptsWalkIn: true, openMonday: true, isNocturnal: true,
+    phone: "01 46 06 88 44", website: "afrochic-paris.com",
+    avis: [
+      { auteur: "Aïssatou B.", note: 5, texte: "Excellent travail sur cheveux naturels ! Je suis ravie à chaque fois." },
+      { auteur: "Chloé M.", note: 4, texte: "Super pour les tresses et les soins. Personnel très compétent." },
+      { auteur: "Yasmine D.", note: 5, texte: "Le meilleur pour les cheveux afro dans le 18e." }
+    ]
+  },
+  {
+    id: 14, nom: "Le Rasoir d'Or",
+    adresse: "3 Rue des Abbesses, 75018",
+    lat: 48.8850, lng: 2.3380,
+    type: ["barber"],
+    priceCategory: 2,
+    isNonGendered: false, hasStudentDiscount: false,
+    services: ["coupe", "barbe", "forfait", "soin"],
+    servicePrices: { coupe: "25€", barbe: "18€", forfait: "38€", soin: "20€" },
+    horaires: "Lun–Sam : 9h–20h  ·  Dim : fermé",
+    rating: 4.5, reviewCount: 147,
+    acceptsWalkIn: true, openMonday: true, isNocturnal: false,
+    phone: "01 42 54 11 88", website: "",
+    avis: [
+      { auteur: "François T.", note: 5, texte: "Ambiance Montmartre authentique, coupe et barbe parfaites." },
+      { auteur: "Alexis R.", note: 4, texte: "Barbier classique de qualité, je reviens régulièrement." },
+      { auteur: "Guillaume P.", note: 5, texte: "Le rasage traditionnel à l'ancienne, c'est un vrai moment de plaisir." }
+    ]
+  },
+  {
+    id: 15, nom: "Studio Métissage",
+    adresse: "40 Rue de la Victoire, 75009",
+    lat: 48.8760, lng: 2.3360,
+    type: ["classique", "afro"],
+    priceCategory: 3,
+    isNonGendered: true, hasStudentDiscount: false,
+    services: ["coupe", "technique", "coloration", "soin", "evenementiel", "lissage"],
+    servicePrices: { coupe: "48€", technique: "95€", coloration: "75€", soin: "55€", evenementiel: "130€+", lissage: "140€" },
+    horaires: "Mar–Sam : 10h–20h  ·  Lun & Dim : fermé",
+    rating: 4.7, reviewCount: 89,
+    acceptsWalkIn: false, openMonday: false, isNocturnal: false,
+    phone: "01 48 74 22 55", website: "studio-metissage.fr",
+    avis: [
+      { auteur: "Inès K.", note: 5, texte: "Le seul salon à Paris qui maîtrise vraiment toutes les textures. Incroyable." },
+      { auteur: "Léa D.", note: 4, texte: "Spécialiste des cheveux mixtes, enfin ! Résultat sublime." },
+      { auteur: "Vanessa M.", note: 5, texte: "Mon nouveau salon de confiance. Lissage brésilien top qualité." }
+    ]
+  },
+  {
+    id: 16, nom: "Barbershop du Marais",
+    adresse: "27 Rue des Archives, 75004",
+    lat: 48.8580, lng: 2.3520,
+    type: ["barber"],
+    priceCategory: 2,
+    isNonGendered: false, hasStudentDiscount: true,
+    services: ["coupe", "barbe", "forfait"],
+    servicePrices: { coupe: "22€", barbe: "15€", forfait: "33€" },
+    horaires: "Lun–Dim : 10h–20h",
+    rating: 4.6, reviewCount: 192,
+    acceptsWalkIn: true, openMonday: true, isNocturnal: false,
+    phone: "01 42 77 44 00", website: "",
+    avis: [
+      { auteur: "Hugo S.", note: 5, texte: "Barbier trendy du Marais, on y revient toujours !" },
+      { auteur: "Baptiste M.", note: 4, texte: "Excellent rapport qualité-prix pour le quartier." },
+      { auteur: "Sébastien D.", note: 5, texte: "Coupe impec, ambiance détendue. Je recommande." }
+    ]
+  },
+  {
+    id: 17, nom: "Lissea Beauty",
+    adresse: "90 Av. des Ternes, 75017",
+    lat: 48.8812, lng: 2.2960,
+    type: ["classique"],
+    priceCategory: 3,
+    isNonGendered: true, hasStudentDiscount: false,
+    services: ["coupe", "lissage", "soin", "coloration", "technique"],
+    servicePrices: { coupe: "42€", lissage: "130€", soin: "50€", coloration: "70€", technique: "100€" },
+    horaires: "Mar–Sam : 9h–20h30  ·  Lun & Dim : fermé",
+    rating: 4.4, reviewCount: 65,
+    acceptsWalkIn: false, openMonday: false, isNocturnal: true,
+    phone: "01 47 66 80 90", website: "lissea.fr",
+    avis: [
+      { auteur: "Sandrine B.", note: 5, texte: "Spécialiste du lissage, résultat parfait depuis 2 ans." },
+      { auteur: "Caroline F.", note: 4, texte: "Lissage brésilien excellent, mes cheveux sont transformés." },
+      { auteur: "Virginie K.", note: 4, texte: "Professionnel et efficace, je recommande pour les soins." }
+    ]
+  },
+  {
+    id: 18, nom: "Bio Hair Lounge",
+    adresse: "5 Rue Lepic, 75018",
+    lat: 48.8845, lng: 2.3320,
+    type: ["eco"],
+    priceCategory: 3,
+    isNonGendered: true, hasStudentDiscount: false,
+    services: ["coupe", "coloration", "soin", "technique", "evenementiel"],
+    servicePrices: { coupe: "50€", coloration: "80€", soin: "60€", technique: "100€", evenementiel: "160€+" },
+    horaires: "Mar–Sam : 10h–19h  ·  Lun & Dim : fermé",
+    rating: 4.7, reviewCount: 78,
+    acceptsWalkIn: false, openMonday: false, isNocturnal: false,
+    phone: "01 42 64 33 55", website: "biohairlounge.fr",
+    avis: [
+      { auteur: "Aurélie L.", note: 5, texte: "Salon éco haut de gamme. Magnifique résultat, équipe formidable." },
+      { auteur: "Céline D.", note: 5, texte: "Je ne veux plus qu'utiliser des produits bio pour mes cheveux." },
+      { auteur: "Mathilde R.", note: 4, texte: "Excellente coloration végétale, odeur agréable et tenue longue durée." }
+    ]
+  },
+  {
+    id: 19, nom: "Tresse & Co",
+    adresse: "32 Bd Barbès, 75018",
+    lat: 48.8853, lng: 2.3505,
+    type: ["afro"],
+    priceCategory: 1,
+    isNonGendered: true, hasStudentDiscount: true,
+    services: ["coupe", "technique", "soin", "evenementiel"],
+    servicePrices: { coupe: "20€", technique: "35€", soin: "25€", evenementiel: "80€+" },
+    horaires: "Lun–Dim : 9h–20h",
+    rating: 4.2, reviewCount: 114,
+    acceptsWalkIn: true, openMonday: true, isNocturnal: false,
+    phone: "01 42 57 22 00", website: "",
+    avis: [
+      { auteur: "Aminata D.", note: 5, texte: "Les meilleures tresses de Paris à prix accessible. Parfait !" },
+      { auteur: "Rokia B.", note: 4, texte: "Travail soigné, personnel chaleureux. J'y vais régulièrement." },
+      { auteur: "Coumba S.", note: 4, texte: "Bonne qualité pour le prix, les nattes sont bien faites." }
+    ]
+  },
+  {
+    id: 20, nom: "Galerie de Coiffure",
+    adresse: "10 Pl. Vendôme, 75001",
+    lat: 48.8665, lng: 2.3296,
+    type: ["prive"],
+    priceCategory: 4,
+    isNonGendered: false, hasStudentDiscount: false,
+    services: ["coupe", "technique", "coloration", "soin", "evenementiel", "lissage"],
+    servicePrices: { coupe: "120€", technique: "250€+", coloration: "180€", soin: "100€", lissage: "280€", evenementiel: "400€+" },
+    horaires: "Mar–Sam : 10h–19h  ·  Lun & Dim : fermé",
+    rating: 5.0, reviewCount: 41,
+    acceptsWalkIn: false, openMonday: false, isNocturnal: false,
+    phone: "01 42 60 55 55", website: "galerie-coiffure.com",
+    avis: [
+      { auteur: "Isabelle de V.", note: 5, texte: "Un salon d'exception, le summum du luxe parisien. Je n'irai nulle part ailleurs." },
+      { auteur: "Beatrice M.", note: 5, texte: "Service impeccable, résultat extraordinaire. Vaut chaque centime." },
+      { auteur: "Hortense T.", note: 5, texte: "L'excellence incarnée. Mon salon pour les grandes occasions." }
+    ]
+  }
+];
+
+/* Tableau actif — rempli au chargement depuis OpenStreetMap */
+let HAIRDRESSERS = [];
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   CONFIG VISUELLES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const TYPE_CFG = {
+  classique: { color: '#7F77DD', bg: '#EEEDFE', text: '#3C3489', label: 'Salon Classique' },
+  barber:    { color: '#E24B4A', bg: '#FCEBEB', text: '#A32D2D', label: 'Barber Shop'     },
+  afro:      { color: '#EF9F27', bg: '#FAEEDA', text: '#854F0B', label: 'Afro / Texturé'  },
+  eco:       { color: '#1D9E75', bg: '#E1F5EE', text: '#085041', label: 'Éco-responsable' },
+  prive:     { color: '#0F172A', bg: '#F1F5F9', text: '#0F172A', label: 'Salon Privé'     },
+};
+const TYPE_PRIORITY = ['prive', 'eco', 'afro', 'barber', 'classique'];
+
+const SERVICES_LABELS = {
+  coupe: 'Coupe', barbe: 'Barbe', forfait: 'Forfait C+B',
+  technique: 'Technique', coloration: 'Coloration', lissage: 'Lissage',
+  soin: 'Soin Profond', evenementiel: 'Événementiel',
+};
+
+/* Tranches de prix officielles */
+const PRICE_LABELS  = { 1: '€', 2: '€€', 3: '€€€', 4: '€€€€' };
+const PRICE_RANGES  = { 1: '10–20 €', 2: '20–35 €', 3: '35–50 €', 4: '50 €+' };
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   ÉTAT DES FILTRES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const filterState = {
+  types:              new Set(),
+  priceCategories:    new Set(),
+  isNonGendered:      false,
+  hasStudentDiscount: false,
+  services:           new Set(),
+  minRating:          0,
+  acceptsWalkIn:      false,
+  openMonday:         false,
+  isNocturnal:        false,
+};
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   INITIALISATION CARTE — fluide (canvas, zoomSnap)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const map = L.map('map', {
+  zoomControl: false,
+  preferCanvas: true,           /* rendu canvas = scroll fluide avec beaucoup de marqueurs */
+  zoomSnap: 0.1,                /* pas d'accroche au zoom */
+  zoomDelta: 0.5,               /* incrément de zoom plus doux */
+  wheelDebounceTime: 20,        /* latence roue souris minimale */
+  wheelPxPerZoomLevel: 60,      /* zoom plus progressif */
+  zoomAnimation: true,          /* animation zoom native Leaflet */
+  markerZoomAnimation: true,    /* marqueurs suivent l'animation */
+}).setView([48.8566, 2.3522], 13);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/">CARTO</a>',
+  maxZoom: 19
+}).addTo(map);
+
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+/* ── RAF throttle : évite de re-rendre les marqueurs à chaque pixel de zoom ── */
+let _rafPending = false;
+let _pendingData = null;
+function renderMarkersThrottled(data) {
+  _pendingData = data;
+  if (_rafPending) return;
+  _rafPending = true;
+  requestAnimationFrame(() => {
+    _rafPending = false;
+    if (_pendingData) { renderMarkers(_pendingData); _pendingData = null; }
+  });
+}
+
+let leafletMarkers = [];
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   FILTRE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+function filterHairdressers() {
+  return HAIRDRESSERS.filter(h => {
+    if (filterState.types.size > 0 && !h.type.some(t => filterState.types.has(t))) return false;
+    if (filterState.priceCategories.size > 0 && !filterState.priceCategories.has(h.priceCategory)) return false;
+    if (filterState.isNonGendered && !h.isNonGendered) return false;
+    if (filterState.hasStudentDiscount && !h.hasStudentDiscount) return false;
+    if (filterState.services.size > 0 &&
+        !Array.from(filterState.services).every(s => h.services.includes(s))) return false;
+    if (filterState.minRating > 0 && h.rating !== null && h.rating < filterState.minRating) return false;
+    if (filterState.acceptsWalkIn && !h.acceptsWalkIn) return false;
+    if (filterState.openMonday && !h.openMonday) return false;
+    if (filterState.isNocturnal && !h.isNocturnal) return false;
+    return true;
+  });
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   MARQUEURS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+function getPrimaryType(h) {
+  return TYPE_PRIORITY.find(t => h.type.includes(t)) || 'classique';
+}
+
+function createMarkerIcon(h) {
+  const cfg = TYPE_CFG[getPrimaryType(h)];
+  return L.divIcon({
+    className: '',
+    html: `<div style="
+      width:34px;height:34px;border-radius:50%;
+      background:${cfg.color};border:3px solid white;
+      box-shadow:0 2px 8px rgba(0,0,0,.22);
+      display:flex;align-items:center;justify-content:center;
+      font-size:14px;cursor:pointer;transition:transform .15s;
+    " onmouseenter="this.style.transform='scale(1.15)'"
+       onmouseleave="this.style.transform='scale(1)'">✂</div>`,
+    iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -22]
+  });
+}
+
+function createPopupHTML(h) {
+  const cfg  = TYPE_CFG[getPrimaryType(h)];
+  const svcList = h.services.slice(0, 3).map(s => SERVICES_LABELS[s]).join(' · ');
+  const more    = h.services.length > 3 ? ` +${h.services.length - 3}` : '';
+
+  const badge = (txt, bg, col) =>
+    `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;
+      font-weight:600;background:${bg};color:${col};white-space:nowrap">${txt}</span>`;
+
+  const ratingHtml = h.rating !== null
+    ? `<span style="color:#f59e0b;font-size:12px">${'★'.repeat(Math.round(h.rating))}${'☆'.repeat(5 - Math.round(h.rating))}</span>
+       <span style="font-size:12px;font-weight:700;color:#0f172a;margin-left:3px">${h.rating.toFixed(1)}</span>
+       <span style="font-size:11px;color:#94a3b8">(${h.reviewCount})</span>`
+    : `<span style="font-size:11px;color:#94a3b8;font-style:italic">Note non disponible</span>`;
+
+  return `
+    <div style="padding:14px 16px;min-width:220px;font-family:system-ui,sans-serif;max-width:250px">
+      <div style="margin-bottom:6px">
+        ${badge(cfg.label, cfg.bg, cfg.text)}
+        ${h.isNonGendered ? badge('Non-genré', '#F0FDF4', '#16A34A') : ''}
+      </div>
+      <p style="font-size:15px;font-weight:700;color:#0f172a;margin-bottom:2px">${h.nom}</p>
+      <p style="font-size:11px;color:#64748b;margin-bottom:8px">${h.adresse}</p>
+      <div style="display:flex;align-items:center;gap:4px;margin-bottom:10px">
+        ${ratingHtml}
+        <span style="font-size:12px;font-weight:700;color:#64748b;margin-left:auto">${'€'.repeat(h.priceCategory)}<span style="font-size:9px;color:#94a3b8;font-weight:400"> ${PRICE_RANGES[h.priceCategory]}</span></span>
+      </div>
+      ${svcList ? `<p style="font-size:10px;color:#64748b;border-top:1px solid #f1f5f9;padding-top:6px;margin-bottom:10px">${svcList}${more}</p>` : ''}
+      <button onclick="openDetail(${h.id})"
+        style="width:100%;padding:8px;background:#0f172a;color:white;border:none;border-radius:9px;
+               font-size:12px;font-weight:600;cursor:pointer;transition:background .15s"
+        onmouseenter="this.style.background='#1e293b'" onmouseleave="this.style.background='#0f172a'">
+        Voir la fiche →
+      </button>
+    </div>`;
+}
+
+function renderMarkers(data) {
+  leafletMarkers.forEach(m => map.removeLayer(m));
+  leafletMarkers = [];
+  data.forEach(h => {
+    const marker = L.marker([h.lat, h.lng], { icon: createMarkerIcon(h) });
+    marker.bindPopup(createPopupHTML(h), { maxWidth: 270 });
+    marker.addTo(map);
+    leafletMarkers.push(marker);
+  });
+  document.getElementById('result-count').textContent = data.length;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   MODALE DE DÉTAIL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+function openDetail(id) {
+  const h = HAIRDRESSERS.find(x => x.id === id);
+  if (!h) return;
+
+  const cfg = TYPE_CFG[getPrimaryType(h)];
+  map.closePopup();
+
+  const stars = n => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
+  const badge = (txt, bg, col) =>
+    `<span style="display:inline-block;padding:3px 10px;border-radius:12px;font-size:11px;
+      font-weight:600;background:${bg};color:${col}">${txt}</span>`;
+
+  /* Génération des avis */
+  const avisHTML = (h.avis || []).map(a => `
+    <div style="padding:14px;background:#f8fafc;border-radius:12px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <div style="width:32px;height:32px;border-radius:50%;background:${cfg.color}22;
+             display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:${cfg.color}">
+          ${a.auteur.charAt(0)}</div>
+        <div>
+          <p style="font-size:13px;font-weight:600;color:#0f172a;margin:0">${a.auteur}</p>
+          <span style="font-size:12px;color:#f59e0b">${stars(a.note)}</span>
+        </div>
+      </div>
+      <p style="font-size:13px;color:#374151;margin:0;line-height:1.5">${a.texte}</p>
+    </div>`).join('');
+
+  /* Génération des prix par service */
+  const prixHTML = Object.entries(h.servicePrices || {}).map(([svc, prix]) =>
+    `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9">
+       <span style="font-size:13px;color:#374151">${SERVICES_LABELS[svc] || svc}</span>
+       <span style="font-size:13px;font-weight:600;color:#0f172a">${prix}</span>
+     </div>`
+  ).join('');
+
+  /* Note globale */
+  const noteHTML = h.rating !== null
+    ? `<div style="display:flex;align-items:baseline;gap:6px">
+         <span style="font-size:36px;font-weight:800;color:#0f172a;line-height:1">${h.rating.toFixed(1)}</span>
+         <div>
+           <div style="color:#f59e0b;font-size:16px">${stars(h.rating)}</div>
+           <div style="font-size:11px;color:#94a3b8">${h.reviewCount} avis</div>
+         </div>
+       </div>`
+    : `<span style="font-size:13px;color:#94a3b8;font-style:italic">Note non disponible</span>`;
+
+  /* Pseudo-photos colorées (placeholder jusqu'aux vraies données) */
+  const photos = Array.from({length: 4}, (_, i) =>
+    `<div style="aspect-ratio:1;border-radius:10px;background:${cfg.color}${['22','33','44','55'][i]};
+       display:flex;align-items:center;justify-content:center;font-size:22px">✂</div>`
+  ).join('');
+
+  document.getElementById('detail-content').innerHTML = `
+    <!-- En-tête couleur -->
+    <div style="height:6px;background:${cfg.color};border-radius:20px 20px 0 0"></div>
+
+    <div style="padding:24px">
+      <!-- Badges + nom -->
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+        ${badge(cfg.label, cfg.bg, cfg.text)}
+        ${h.type.length > 1 ? badge(TYPE_CFG[h.type.find(t => t !== getPrimaryType(h))]?.label || '', '#f8fafc', '#475569') : ''}
+        ${h.isNonGendered ? badge('Non-genré', '#F0FDF4', '#16A34A') : ''}
+        ${h.hasStudentDiscount ? badge('-25 ans', '#EFF6FF', '#2563EB') : ''}
+      </div>
+      <h2 style="font-size:22px;font-weight:800;color:#0f172a;margin:0 0 4px">${h.nom}</h2>
+      <p style="font-size:13px;color:#64748b;margin:0 0 4px">${h.adresse}</p>
+      ${h.siret ? `<p style="font-size:10px;color:#cbd5e1;margin:0 0 16px">
+        SIRET&nbsp;: ${h.siret.replace(/(\d{3})(\d{3})(\d{3})(\d{5})/, '$1 $2 $3 $4')}
+        ${h.dateCreation ? ` · Créé le&nbsp;: ${h.dateCreation}` : ''}
+        ${h.effectif ? ` · Effectif&nbsp;: ${h.effectif}` : ''}
+      </p>` : '<p style="margin:0 0 16px"></p>'}
+
+      <!-- Note + Prix -->
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;
+                  padding:16px;background:#f8fafc;border-radius:14px;margin-bottom:20px;gap:16px">
+        ${noteHTML}
+        <div style="text-align:right">
+          <div style="font-size:24px;font-weight:800;color:#0f172a">${'€'.repeat(h.priceCategory)}</div>
+          <div style="font-size:11px;color:#94a3b8">${PRICE_RANGES[h.priceCategory]} / coupe</div>
+        </div>
+      </div>
+
+      <!-- Photos -->
+      <h3 style="font-size:13px;font-weight:700;color:#0f172a;text-transform:uppercase;
+                 letter-spacing:.05em;margin:0 0 10px">Photos</h3>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:20px">
+        ${photos}
+      </div>
+
+      <!-- Prix des prestations -->
+      <h3 style="font-size:13px;font-weight:700;color:#0f172a;text-transform:uppercase;
+                 letter-spacing:.05em;margin:0 0 4px">Tarifs</h3>
+      <div style="margin-bottom:20px">${prixHTML}</div>
+
+      <!-- Horaires -->
+      <h3 style="font-size:13px;font-weight:700;color:#0f172a;text-transform:uppercase;
+                 letter-spacing:.05em;margin:0 0 8px">Horaires</h3>
+      <p style="font-size:13px;color:#374151;background:#f8fafc;padding:12px;border-radius:10px;margin:0 0 20px">
+        ${h.horaires || 'Non renseigné'}</p>
+
+      <!-- Badges logistique -->
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px">
+        ${h.acceptsWalkIn ? badge('Sans RDV', '#F0FDF4', '#16A34A') : ''}
+        ${h.openMonday    ? badge('Ouvert lundi', '#F8FAFC', '#475569') : ''}
+        ${h.isNocturnal   ? badge('Nocturne (après 20h)', '#F5F3FF', '#7C3AED') : ''}
+      </div>
+
+      <!-- Contact -->
+      ${h.phone || h.website ? `
+      <h3 style="font-size:13px;font-weight:700;color:#0f172a;text-transform:uppercase;
+                 letter-spacing:.05em;margin:0 0 8px">Contact</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
+        ${h.phone ? `<a href="tel:${h.phone}" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;
+          background:#0f172a;color:white;border-radius:10px;font-size:13px;font-weight:600;text-decoration:none">
+          📞 ${h.phone}</a>` : ''}
+        ${h.website ? `<a href="https://${h.website}" target="_blank" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;
+          background:#f1f5f9;color:#0f172a;border-radius:10px;font-size:13px;font-weight:600;text-decoration:none">
+          🌐 Site web</a>` : ''}
+      </div>` : ''}
+
+      <!-- Avis -->
+      ${avisHTML ? `
+      <h3 style="font-size:13px;font-weight:700;color:#0f172a;text-transform:uppercase;
+                 letter-spacing:.05em;margin:0 0 10px">Avis clients</h3>
+      <div style="display:flex;flex-direction:column;gap:10px">${avisHTML}</div>` : ''}
+    </div>`;
+
+  document.getElementById('detail-modal').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeDetailOverlay(e) {
+  if (e.target === document.getElementById('detail-modal')) closeDetail();
+}
+function closeDetail() {
+  document.getElementById('detail-modal').classList.remove('open');
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDetail(); });
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   BARRE DE RECHERCHE — Nominatim + GPS + arrondissements
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+/* Centres géographiques des 20 arrondissements parisiens */
+const ARR_COORDS = {
+   1:[48.8607,2.3480],  2:[48.8648,2.3451],  3:[48.8624,2.3582],
+   4:[48.8548,2.3527],  5:[48.8462,2.3511],  6:[48.8497,2.3328],
+   7:[48.8561,2.3115],  8:[48.8748,2.3094],  9:[48.8764,2.3367],
+  10:[48.8751,2.3620], 11:[48.8588,2.3800], 12:[48.8442,2.3901],
+  13:[48.8296,2.3639], 14:[48.8298,2.3270], 15:[48.8417,2.2941],
+  16:[48.8637,2.2714], 17:[48.8831,2.3165], 18:[48.8923,2.3456],
+  19:[48.8817,2.3842], 20:[48.8644,2.3985],
+};
+
+let searchTimer = null;
+let searchResults = [];
+let selectedIdx = -1;
+let gpsCircle = null;
+
+/* ── Détection d'un arrondissement dans la saisie ── */
+function detectArrondissement(q) {
+  const m = q.trim().match(/^(\d{1,2})(?:e|è|ème|eme|er|ère)?$/i);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return (n >= 1 && n <= 20) ? n : null;
+}
+
+/* ── Icône selon type de résultat Nominatim ── */
+function resultIcon(r) {
+  const t = (r.type || '').toLowerCase();
+  const c = (r.class || '').toLowerCase();
+  if (c === 'boundary' || t === 'administrative' || t === 'city_district') {
+    return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round" flex-shrink:0>
+      <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
+      <polyline points="9 22 9 12 15 12 15 22"/>
+    </svg>`;
+  }
+  if (t === 'suburb' || t === 'quarter' || t === 'neighbourhood') {
+    return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round">
+      <circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>
+    </svg>`;
+  }
+  /* rue / défaut */
+  return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round">
+    <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/>
+    <circle cx="12" cy="9" r="2.5" fill="#94a3b8" stroke="none"/>
+  </svg>`;
+}
+
+/* ── Zoom adaptatif selon le type de résultat ── */
+function zoomForResult(r) {
+  const t = (r.type || '').toLowerCase();
+  const c = (r.class || '').toLowerCase();
+  if (c === 'boundary' || t === 'administrative' || t === 'city_district') return 13;
+  if (t === 'suburb' || t === 'quarter' || t === 'neighbourhood') return 14;
+  if (c === 'highway' || t === 'road' || t === 'residential' || t === 'street') return 16;
+  return 15;
+}
+
+/* ── Badge arrondissement extrait du display_name ── */
+function arrBadge(displayName) {
+  const m = displayName.match(/(\d{1,2})(?:e|er|ème)?(?:\s+arrondissement)/i);
+  if (!m) return '';
+  const n = parseInt(m[1], 10);
+  const suffix = n === 1 ? 'er' : 'e';
+  return `<span class="si-badge">${n}<sup>${suffix}</sup></span>`;
+}
+
+function onSearchInput(val) {
+  document.getElementById('search-clear').style.display = val ? 'block' : 'none';
+  clearTimeout(searchTimer);
+  const trimmed = val.trim();
+  if (trimmed.length < 1) { closeDropdown(); return; }
+
+  /* Détection directe d'arrondissement */
+  const arr = detectArrondissement(trimmed);
+  if (arr) {
+    const suffix = arr === 1 ? 'er' : 'ème';
+    showArrondissementResult(arr, suffix);
+    return;
+  }
+  if (trimmed.length < 2) { closeDropdown(); return; }
+  searchTimer = setTimeout(() => nominatimSearch(trimmed), 320);
+}
+
+function showArrondissementResult(n, suffix) {
+  /* Affiche immédiatement un résultat local sans Nominatim */
+  searchResults = [{ _arr: n, _label: `${n}${suffix} arrondissement`, lat: ARR_COORDS[n][0], lon: ARR_COORDS[n][1], type: 'city_district', class: 'boundary', display_name: `Paris ${n}${suffix} arrondissement` }];
+  renderDropdown(searchResults);
+}
+
+async function nominatimSearch(q) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?` +
+      `q=${encodeURIComponent(q + ', Paris')}&format=json&limit=5&countrycodes=fr` +
+      `&viewbox=2.22,48.92,2.47,48.81&bounded=1&accept-language=fr&addressdetails=1`;
+    const res = await fetch(url, { headers: { 'Accept-Language': 'fr' } });
+    const data = await res.json();
+    searchResults = data;
+    renderDropdown(data);
+  } catch { closeDropdown(); }
+}
+
+function renderDropdown(results) {
+  const dd = document.getElementById('search-dropdown');
+  if (!results.length) { closeDropdown(); return; }
+  selectedIdx = -1;
+  dd.innerHTML = results.map((r, i) => {
+    const parts = r.display_name.split(',');
+    const main  = (r._label || parts[0]).trim();
+    const sub   = r._arr ? 'Paris' : parts.slice(1, 3).join(',').trim();
+    return `<div class="search-item" onclick="selectResult(${i})" data-idx="${i}">
+      <span style="flex-shrink:0">${resultIcon(r)}</span>
+      <span class="si-label">
+        <span class="si-main">${main}</span>
+        <span class="si-sub">${sub}</span>
+      </span>
+      ${arrBadge(r.display_name)}
+    </div>`;
+  }).join('');
+  dd.classList.add('open');
+}
+
+function selectResult(idx) {
+  const r = searchResults[idx];
+  if (!r) return;
+  const zoom = r._arr ? 13 : zoomForResult(r);
+  map.setView([parseFloat(r.lat), parseFloat(r.lon)], zoom, { animate: true, duration: 0.5 });
+  document.getElementById('search-input').value = (r._label || r.display_name.split(',')[0]).trim();
+  closeDropdown();
+}
+
+function onSearchKeydown(e) {
+  const dd = document.getElementById('search-dropdown');
+  if (!dd.classList.contains('open')) return;
+  const items = dd.querySelectorAll('.search-item');
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    selectedIdx = Math.min(selectedIdx + 1, items.length - 1);
+    items.forEach((el, i) => el.classList.toggle('si-active', i === selectedIdx));
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    selectedIdx = Math.max(selectedIdx - 1, 0);
+    items.forEach((el, i) => el.classList.toggle('si-active', i === selectedIdx));
+  } else if (e.key === 'Enter' && selectedIdx >= 0) {
+    e.preventDefault(); selectResult(selectedIdx);
+  } else if (e.key === 'Escape') {
+    closeDropdown();
+  }
+}
+
+function closeDropdown() {
+  const dd = document.getElementById('search-dropdown');
+  dd.classList.remove('open');
+  dd.innerHTML = '';
+  searchResults = [];
+}
+
+function clearSearch() {
+  document.getElementById('search-input').value = '';
+  document.getElementById('search-clear').style.display = 'none';
+  closeDropdown();
+  if (gpsCircle) { map.removeLayer(gpsCircle); gpsCircle = null; }
+}
+
+/* ── Géolocalisation GPS ── */
+function geolocate() {
+  if (!navigator.geolocation) { alert('Géolocalisation non supportée par ce navigateur.'); return; }
+  const btn = document.getElementById('gps-btn');
+  btn.classList.add('gps-spin');
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      btn.classList.remove('gps-spin');
+      const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+      if (gpsCircle) map.removeLayer(gpsCircle);
+      gpsCircle = L.circle([lat, lng], {
+        radius: accuracy, color: '#6366f1', fillColor: '#818cf8',
+        fillOpacity: .15, weight: 1.5,
+      }).addTo(map);
+      L.circleMarker([lat, lng], {
+        radius: 7, color: 'white', fillColor: '#6366f1',
+        fillOpacity: 1, weight: 2.5,
+      }).addTo(map);
+      map.setView([lat, lng], 15, { animate: true, duration: 0.6 });
+      document.getElementById('search-input').value = 'Ma position';
+    },
+    err => {
+      btn.classList.remove('gps-spin');
+      console.warn('[GPS]', err.message);
+    },
+    { timeout: 8000, maximumAge: 60000 }
+  );
+}
+
+/* Ferme dropdown si clic en dehors */
+document.addEventListener('click', e => {
+  if (!document.getElementById('search-wrap').contains(e.target)) closeDropdown();
+});
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   APPLIQUER LES FILTRES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+function applyFilters() {
+  filterState.types.clear();
+  document.querySelectorAll('[data-filter="type"]:checked').forEach(el =>
+    filterState.types.add(el.dataset.value));
+
+  filterState.services.clear();
+  document.querySelectorAll('[data-filter="service"]:checked').forEach(el =>
+    filterState.services.add(el.dataset.value));
+
+  filterState.isNonGendered      = document.getElementById('nonGendered').checked;
+  filterState.hasStudentDiscount = document.getElementById('studentDiscount').checked;
+  filterState.acceptsWalkIn      = document.getElementById('walkIn').checked;
+  filterState.openMonday         = document.getElementById('openMonday').checked;
+  filterState.isNocturnal        = document.getElementById('nocturnal').checked;
+
+  const filtered = filterHairdressers();
+  renderMarkers(filtered);
+  updateBadges();
+  updateTagsBar();
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   BADGES & TAGS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+function countActiveFilters() {
+  let n = filterState.types.size + filterState.priceCategories.size + filterState.services.size;
+  if (filterState.isNonGendered)       n++;
+  if (filterState.hasStudentDiscount)  n++;
+  if (filterState.minRating > 0)       n++;
+  if (filterState.acceptsWalkIn)       n++;
+  if (filterState.openMonday)          n++;
+  if (filterState.isNocturnal)         n++;
+  return n;
+}
+
+function updateBadges() {
+  const n = countActiveFilters();
+  ['active-badge', 'mobile-badge'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (n > 0) { el.textContent = n; el.classList.remove('hidden'); el.classList.add('inline-flex'); }
+    else        { el.classList.add('hidden'); el.classList.remove('inline-flex'); }
+  });
+}
+
+function updateTagsBar() {
+  const tags = [];
+  filterState.types.forEach(v           => tags.push({ l: TYPE_CFG[v].label,     col: TYPE_CFG[v].color }));
+  filterState.priceCategories.forEach(v => tags.push({ l: `${PRICE_LABELS[v]} (${PRICE_RANGES[v]})`, col: '#64748b' }));
+  filterState.services.forEach(v        => tags.push({ l: SERVICES_LABELS[v],    col: '#64748b' }));
+  if (filterState.isNonGendered)       tags.push({ l: 'Non-genré',    col: '#16a34a' });
+  if (filterState.hasStudentDiscount)  tags.push({ l: '-25 ans',      col: '#2563eb' });
+  if (filterState.minRating > 0)       tags.push({ l: `★ ${filterState.minRating.toFixed(1)}+`, col: '#f59e0b' });
+  if (filterState.acceptsWalkIn)       tags.push({ l: 'Sans RDV',     col: '#0f172a' });
+  if (filterState.openMonday)          tags.push({ l: 'Ouvert lundi', col: '#0f172a' });
+  if (filterState.isNocturnal)         tags.push({ l: 'Nocturne',     col: '#7c3aed' });
+
+  const bar = document.getElementById('tags-bar');
+  const container = document.getElementById('active-tags');
+
+  if (tags.length === 0) { bar.classList.add('hidden'); bar.classList.remove('flex'); return; }
+  bar.classList.remove('hidden'); bar.classList.add('flex');
+  container.innerHTML = tags.map(t =>
+    `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:20px;
+      font-size:11px;font-weight:500;background:${t.col}18;color:${t.col};border:1px solid ${t.col}30">
+      ${t.l}</span>`
+  ).join('');
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   INTERACTIONS SIDEBAR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+function togglePrice(btn) {
+  const price = parseInt(btn.dataset.price);
+  if (filterState.priceCategories.has(price)) {
+    filterState.priceCategories.delete(price);
+    btn.style.background = ''; btn.style.borderColor = ''; btn.style.color = '';
+    btn.querySelectorAll('span').forEach(s => s.style.color = '');
+  } else {
+    filterState.priceCategories.add(price);
+    btn.style.background = '#0f172a'; btn.style.borderColor = '#0f172a';
+    btn.querySelectorAll('span').forEach(s => s.style.color = 'white');
+  }
+  applyFilters();
+}
+
+function onRating(input) {
+  filterState.minRating = parseFloat(input.value);
+  const lbl = document.getElementById('rating-label');
+  lbl.textContent = filterState.minRating > 0 ? `★ ${filterState.minRating.toFixed(1)} et +` : 'Toutes';
+  lbl.style.color = filterState.minRating > 0 ? '#f59e0b' : '';
+  applyFilters();
+}
+
+function toggleSec(btn) {
+  const body      = btn.nextElementSibling;
+  const collapsed = btn.classList.toggle('collapsed');
+  body.style.display = collapsed ? 'none' : '';
+}
+
+function openSidebar() {
+  document.getElementById('sidebar').style.transform = 'translateX(0)';
+  document.getElementById('backdrop').classList.remove('hidden');
+}
+
+function closeSidebar() {
+  if (window.innerWidth < 1024) {
+    document.getElementById('sidebar').style.transform = '';
+    document.getElementById('backdrop').classList.add('hidden');
+  }
+}
+
+function resetFilters() {
+  filterState.types.clear(); filterState.priceCategories.clear();
+  filterState.services.clear(); filterState.isNonGendered = false;
+  filterState.hasStudentDiscount = false; filterState.minRating = 0;
+  filterState.acceptsWalkIn = false; filterState.openMonday = false; filterState.isNocturnal = false;
+
+  document.querySelectorAll('input[type="checkbox"]').forEach(el => el.checked = false);
+  document.getElementById('minRating').value = 0;
+  document.getElementById('rating-label').textContent = 'Toutes';
+  document.getElementById('rating-label').style.color = '';
+  document.querySelectorAll('.price-btn').forEach(btn => {
+    btn.style.background = ''; btn.style.borderColor = '';
+    btn.querySelectorAll('span').forEach(s => s.style.color = '');
+  });
+  applyFilters();
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   MERGE OSM + SIRENE
+   Algorithme :
+     Pour chaque entrée SIRENE :
+       ① Chercher une entrée OSM dans un rayon de 200 m
+          ET avec une similarité de nom > 40 %
+       ② Si match → fusionner (conserver GPS OSM, ajouter SIRET)
+       ③ Sinon  → ajouter comme nouvelle entrée (source SIRENE)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+/** Normalise un nom pour la comparaison : supprime accents, ponctuations,
+ *  mots vides fréquents dans les noms de salons. */
+function normalizeName(s) {
+  return s
+    .toLowerCase()
+    .normalize("NFD").replace(/[̀-ͯ]/g, '')      // supprime accents
+    .replace(/[''`´]/g, "'")
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\b(salon|coiffure|coiffeur|coiffeuse|barbershop|barber|shop|hair|coiff|paris|le|la|les|de|du|des|l|d|et|&|au|aux)\b/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+
+/** Similarité de Jaccard sur les mots (0 = rien en commun, 1 = identique). */
+function nameSimilarity(a, b) {
+  const wa = new Set(normalizeName(a).split(' ').filter(Boolean));
+  const wb = new Set(normalizeName(b).split(' ').filter(Boolean));
+  if (!wa.size || !wb.size) return 0;
+  const inter = new Set([...wa].filter(x => wb.has(x)));
+  return inter.size / (wa.size + wb.size - inter.size);
+}
+
+/** Distance géographique en mètres entre deux points (formule haversine). */
+function haversineDistance(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const φ1 = lat1 * Math.PI / 180, φ2 = lat2 * Math.PI / 180;
+  const Δφ = (lat2 - lat1) * Math.PI / 180;
+  const Δλ = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(Δφ/2)**2 + Math.cos(φ1)*Math.cos(φ2)*Math.sin(Δλ/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/**
+ * Charge le fichier SIRENE pré-généré (sirene_paris_coiffeurs.json).
+ * Tentative côté navigateur → retourne [] si fichier absent.
+ */
+async function loadSIRENEData() {
+  const res = await fetch('sirene_paris_coiffeurs.json');
+  if (!res.ok) throw new Error(`SIRENE JSON absent (HTTP ${res.status})`);
+  return res.json();
+}
+
+/*
+ * Charge le fichier Google Places pré-généré (coiffeurs_google.json).
+ * Retourne [] si fichier absent.
+ */
+async function loadGoogleData() {
+  const res = await fetch('coiffeurs_google.json');
+  if (!res.ok) throw new Error(`Google JSON absent (HTTP ${res.status})`);
+  return res.json();
+}
+
+/**
+ * Fusionne un tableau OSM et un tableau SIRENE.
+ * @param {Array} osmArr   — données issues d'OpenStreetMap
+ * @param {Array} sireneArr — données issues de la base SIRENE
+ * @returns {Array}  catalogue unifié, dédoublonné
+ */
+function mergeDatasets(osmArr, sireneArr) {
+  /* Copie défensive du tableau OSM avec tag de source */
+  const merged = osmArr.map(h => ({ ...h, _source: h._source || 'osm' }));
+
+  let matched = 0, added = 0;
+
+  for (const s of sireneArr) {
+    if (!s.lat || !s.lng) continue;   // impossible à placer sans coordonnées
+
+    /* ── Recherche du meilleur candidat OSM ── */
+    let bestIdx   = -1;
+    let bestScore = 0;
+
+    for (let i = 0; i < merged.length; i++) {
+      const o    = merged[i];
+      const dist = haversineDistance(s.lat, s.lng, o.lat, o.lng);
+      if (dist > 200) continue;                          // seuil géographique
+
+      const sim   = nameSimilarity(s.nom, o.nom);
+      if (sim < 0.3) continue;                           // seuil nominatif
+
+      /* Score combiné : pondère la similarité + la proximité */
+      const score = sim * (1 - Math.min(dist, 200) / 400);
+      if (score > bestScore) { bestScore = score; bestIdx = i; }
+    }
+
+    if (bestIdx >= 0) {
+      /* ── Cas ①  : doublon → enrichissement ── */
+      merged[bestIdx] = {
+        ...merged[bestIdx],
+        siret:        s.siret,
+        siren:        s.siren,
+        dateCreation: s.date_creation,
+        effectif:     s.tranche_effectif,
+        _source:      'osm+sirene',
+      };
+      matched++;
+    } else {
+      /* ── Cas ②  : SIRENE uniquement → nouvelle entrée ── */
+      merged.push({
+        id:              `s_${s.siret || Date.now() + added}`,
+        nom:             s.nom,
+        adresse:         s.adresse || `${s.code_postal} Paris`,
+        lat:             s.lat,
+        lng:             s.lng,
+        type:            ['classique'],
+        priceCategory:   2,
+        isNonGendered:   false,
+        hasStudentDiscount: false,
+        services:        ['coupe'],
+        servicePrices:   {},
+        horaires:        'Horaires non renseignés',
+        rating:          null,
+        reviewCount:     0,
+        acceptsWalkIn:   false,
+        openMonday:      false,
+        isNocturnal:     false,
+        phone:           '',
+        website:         '',
+        avis:            [],
+        siret:           s.siret,
+        siren:           s.siren,
+        dateCreation:    s.date_creation,
+        effectif:        s.tranche_effectif,
+        _source:         'sirene',
+      });
+      added++;
+    }
+  }
+
+  console.info(`[Merge] OSM: ${osmArr.length}  SIRENE: ${sireneArr.length}`
+             + `  → Fusionnés: ${matched}  Ajoutés: ${added}`
+             + `  → Total: ${merged.length}`);
+  return merged;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   CACHE — localStorage (7 jours)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const CACHE_KEY = 'coiffparis_v4';   /* v4 = OSM + SIRENE + Google */
+const CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
+
+function getCachedData() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const { ts, data } = JSON.parse(raw);
+    if (Date.now() - ts > CACHE_TTL) { localStorage.removeItem(CACHE_KEY); return null; }
+    return data;
+  } catch { return null; }
+}
+
+function setCachedData(data) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data })); }
+  catch { /* quota — ignoré */ }
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   CHARGEMENT OPENSTREETMAP (Overpass API)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+async function loadOSMData() {
+  const query = `[out:json][timeout:60];
+(
+  node[shop=hairdresser](48.815,2.220,48.910,2.470);
+  node[shop=barber](48.815,2.220,48.910,2.470);
+  way[shop=hairdresser](48.815,2.220,48.910,2.470);
+  way[shop=barber](48.815,2.220,48.910,2.470);
+);
+out center tags;`;
+
+  const res = await fetch('https://overpass-api.de/api/interpreter', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'data=' + encodeURIComponent(query)
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const json = await res.json();
+  return json.elements
+    .filter(el => (el.lat !== undefined && el.lon !== undefined) || el.center)
+    .map(osmToCoiffeur);
+}
+
+function osmToCoiffeur(el) {
+  const tags = el.tags || {};
+  const lat  = el.lat  ?? el.center?.lat;
+  const lng  = el.lon  ?? el.center?.lon;
+
+  const type = [];
+  if (tags.shop === 'barber') {
+    type.push('barber');
+  } else {
+    const n = (tags.name || '').toLowerCase();
+    if (/afro|curl|natur|textur|kinky|tress|locks|dread/i.test(n)) type.push('afro');
+    else if (/bio|éco|eco|vert|green|organic/i.test(n)) type.push('eco');
+    else if (/prestige|luxe|privé|prive|maison|haut/i.test(n)) type.push('prive');
+    else type.push('classique');
+  }
+
+  const num  = tags['addr:housenumber'] || '';
+  const rue  = tags['addr:street']      || '';
+  const cp   = tags['addr:postcode']    || '';
+  const adresse = [num && rue ? `${num} ${rue}` : (rue || num), cp ? `${cp} Paris` : 'Paris']
+    .filter(p => p.trim()).join(', ');
+
+  const oh = tags.opening_hours || '';
+  const openMonday  = oh.length > 0 && /Mo/.test(oh) && !/Mo\s*off/i.test(oh);
+  const isNocturnal = /(?:2[0-3]|00):[0-5]\d/.test(oh);
+  const isNonGendered = /mixte|unisex/i.test((tags.name || '') + (tags.description || ''));
+
+  return {
+    id: el.id, nom: tags.name || 'Coiffeur',
+    adresse: adresse || 'Paris', lat, lng, type,
+    priceCategory: 2, isNonGendered, hasStudentDiscount: false,
+    services: detectServicesFromTags(tags),
+    servicePrices: {},
+    horaires: oh || 'Horaires non renseignés',
+    rating: null, reviewCount: 0,
+    acceptsWalkIn: false, openMonday, isNocturnal,
+    phone: tags.phone || tags['contact:phone'] || '',
+    website: (tags.website || tags['contact:website'] || '').replace(/^https?:\/\//, ''),
+    avis: [],
+  };
+}
+
+function detectServicesFromTags(tags) {
+  const n = (tags.name || '').toLowerCase();
+  const s = ['coupe'];
+  if (/barb|rasage/i.test(n))           s.push('barbe');
+  if (/color|teinture/i.test(n))        s.push('coloration');
+  if (/lissage|kérat|kerat|brésil/i.test(n)) s.push('lissage');
+  if (/soin|traitement/i.test(n))       s.push('soin');
+  if (/mari[ae]g|événem|event/i.test(n)) s.push('evenementiel');
+  return s;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   INIT — stale-while-revalidate  (OSM + SIRENE en parallèle)
+
+   Stratégie :
+   ① Affichage immédiat depuis le cache localStorage (si disponible)
+   ② Sinon affichage immédiat avec les données de démonstration
+   ③ Chargement en arrière-plan :
+      - OSM (Overpass API)         en parallèle avec
+      - SIRENE (JSON pré-généré)
+   ④ Fusion des deux sources + mise à jour de la carte
+   ⑤ Mise en cache du catalogue fusionné (7 jours)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+(async () => {
+  const toast = document.getElementById('osm-toast');
+
+  /* ① Affichage immédiat */
+  const cached = getCachedData();
+  HAIRDRESSERS = cached || SAMPLE_DATA;
+  renderMarkers(HAIRDRESSERS);
+
+  if (cached) return;   /* Cache valide → rien à faire */
+
+  /* ② Attente courte pour laisser la carte s'afficher */
+  await new Promise(r => setTimeout(r, 350));
+  toast.style.display = 'block';
+  toast.textContent   = '✂ Chargement OSM + SIRENE + Google…';
+
+  /* ③ Chargement OSM, SIRENE et Google en parallèle (Promise.allSettled = pas de blocage) */
+  const [osmResult, sireneResult, googleResult] = await Promise.allSettled([
+    loadOSMData(),
+    loadSIRENEData(),
+    loadGoogleData(),
+  ]);
+
+  const osmOk    = osmResult.status    === 'fulfilled' && osmResult.value.length > 0;
+  const sireneOk = sireneResult.status === 'fulfilled' && sireneResult.value.length > 0;
+  const googleOk = googleResult.status === 'fulfilled' && googleResult.value.length > 0;
+
+  /* ④ Construction du catalogue final */
+  let catalogue = osmOk ? osmResult.value : SAMPLE_DATA;
+
+  if (sireneOk) {
+    catalogue = mergeDatasets(catalogue, sireneResult.value);
+  }
+
+  /* Intégration Google : fusion par proximité géographique, ou ajout direct */
+  if (googleOk) {
+    const googleEntries = googleResult.value.map(g => ({ ...g, _source: 'google' }));
+    // Dédoublonnage rapide par distance < 80 m
+    let added = 0;
+    for (const g of googleEntries) {
+      const tooClose = catalogue.some(c =>
+        Math.abs(c.lat - g.lat) < 0.001 && Math.abs(c.lng - g.lng) < 0.001 &&
+        (Math.abs(c.lat - g.lat)**2 + Math.abs(c.lng - g.lng)**2) < 0.0000007 // ~80m²
+      );
+      if (!tooClose) { catalogue.push(g); added++; }
+    }
+    console.info(`[Google] +${added} coiffeurs ajoutés (${googleEntries.length - added} doublons ignorés)`);
+  }
+
+  if (catalogue.length > 0) {
+    HAIRDRESSERS = catalogue;
+    setCachedData(catalogue);
+    if (countActiveFilters() === 0) renderMarkers(HAIRDRESSERS);
+  }
+
+  /* ⑤ Toast récapitulatif */
+  const sources = [osmOk && 'OSM', sireneOk && 'SIRENE', googleOk && 'Google'].filter(Boolean);
+  const srcLabel = sources.length ? sources.join(' + ') : 'données de démonstration';
+
+  toast.textContent = `✂ ${HAIRDRESSERS.length} coiffeurs (${srcLabel})`;
+  if (!osmOk)    console.info('[OSM] indisponible:', osmResult.reason);
+  if (!sireneOk) console.info('[SIRENE] JSON absent ou non chargé:', sireneResult.reason);
+  if (!googleOk) console.info('[Google] JSON absent ou non chargé:', googleResult.reason);
+
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    setTimeout(() => { toast.style.display = 'none'; toast.style.opacity = '1'; }, 400);
+  }, 2500);
+})();
+
+</script>
+</body>
+</html>

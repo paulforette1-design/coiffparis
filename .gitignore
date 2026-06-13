@@ -1,0 +1,28 @@
+# Système
+.DS_Store
+Thumbs.db
+
+# Clés API et variables d'environnement
+.env
+.env.local
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+venv/
+.venv/
+
+# Node (si utilisé plus tard)
+node_modules/
+npm-debug.log
+
+# Éditeurs
+.vscode/
+.idea/
+*.swp
+
+# Données sensibles (ne pas mettre sur GitHub)
+data/sirene_paris_coiffeurs.json
+data/coiffeurs_google.json
